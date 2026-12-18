@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
 import java.util.Scanner;
+import redis.clients.jedis.Jedis;
 
 import com.mongodb.client.MongoClient;
 import org.bson.Document;
@@ -11,7 +12,22 @@ import org.bson.Document;
 public class Main {
     static void main() throws IOException {
 
-        try (MongoClient client = MongoConnection.connect()) {
+        /*
+        try (Jedis jedis = RedisConnection.connect()) {
+            System.out.println("Redis svarar: " + jedis.ping());
+
+            CacheService cacheService = new CacheService(jedis);
+
+            cacheService.save("test:hund", "Hundar är djur");
+
+            String result = cacheService.get("test:hund");
+
+            System.out.println(result);
+        }
+         */
+
+        try (MongoClient client = MongoConnection.connect();
+            Jedis jedis = RedisConnection.connect()) {
 
             var database = client.getDatabase("GruppDTest");
             var collection = database.getCollection("documents");
@@ -49,6 +65,7 @@ public class Main {
             System.out.println("Antal dokument: " + collection.countDocuments());
 
             SearchService searchService = new SearchService();
+            CacheService cacheService = new CacheService(jedis);
 
             searchService.createTextIndex(collection);
             System.out.println("Textindex är redo!");
@@ -57,7 +74,16 @@ public class Main {
             Scanner sc = new Scanner(System.in);
             System.out.println("Vad vill du söka efter?");
             String query = sc.nextLine();
-            searchService.fullTextSearch(collection, query);
+            String cacheKey = "gruppdtest:fulltest:" + query;
+            String searchResult = cacheService.get(cacheKey);
+            if (searchResult != null) {
+                System.out.println("Resultatet från Redis (cache hit)");
+            } else {
+                searchResult = searchService.fullTextSearch(collection, query);
+                cacheService.save(cacheKey, searchResult);
+                System.out.println("Resultatet från MongoDB (cache miss)");
+            }
+            System.out.println(searchResult);
         }
     }
 }
